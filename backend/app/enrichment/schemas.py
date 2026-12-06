@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -35,3 +36,16 @@ class IncidentEnrichmentResult(BaseModel):
     incident_id: str
     extracted_iocs: list[IOCIndicatorOut]
     mitre_mappings: list[MitreTechniqueOut]
+
+
+class StixSyncRequest(BaseModel):
+    feed_name: str = Field(default="TAXII Threat Feed", min_length=2, max_length=120)
+    incident_id: str | None = None
+    bundle: dict[str, Any]
+
+
+class StixSyncResponse(BaseModel):
+    feed_name: str
+    parsed_count: int
+    synced_count: int
+    indicators: list[IOCIndicatorOut]

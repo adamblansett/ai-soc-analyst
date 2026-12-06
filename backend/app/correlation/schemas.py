@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.correlation.sigma import SigmaMatchOut, SigmaRuleSpec
+
 
 class SuppressionRuleCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
@@ -75,3 +77,17 @@ class CorrelationRunResult(BaseModel):
     correlated_alerts: int
     incidents_created: int
     incidents: list[IncidentOut]
+
+
+class SigmaEvalRequest(BaseModel):
+    event_text: str = Field(min_length=2, max_length=8000)
+    source: str = Field(default="", max_length=64)
+    host: str = Field(default="", max_length=120)
+    username: str = Field(default="", max_length=120)
+    src_ip: str = Field(default="", max_length=64)
+    custom_rules: list[SigmaRuleSpec] | None = None
+
+
+class SigmaEvalResponse(BaseModel):
+    matched_count: int
+    matches: list[SigmaMatchOut]

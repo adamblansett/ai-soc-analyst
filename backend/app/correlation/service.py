@@ -7,6 +7,7 @@ from app.core.audit import record_audit_event
 from app.core.llm import LLMRequest, LLMRouter
 from app.correlation.models import Incident, SecurityAlert, SuppressionRule
 from app.correlation.schemas import AlertCreate
+from app.correlation.sigma import evaluate_sigma_rules, highest_severity
 
 _SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 
@@ -36,16 +37,33 @@ def _matches_suppression(alert: SecurityAlert, rule: SuppressionRule) -> bool:
 async def ingest_alert(
     db: AsyncSession, payload: AlertCreate, actor: str = "siem-collector"
 ) -> SecurityAlert:
-    """Normalize and store an incoming security alert."""
+    """Normalize, evaluate Sigma rules against, and store an incoming security alert."""
+    matches = evaluate_sigma_rules(
+        f"{payload.title} {payload.raw_log}",
+        metadata={
+            "source": payload.source,
+            "host": payload.host,
+            "username": payload.username,
+            "src_ip": payload.src_ip,
+        },
+    )
+    resolved_severity: str = payload.severity
+    raw_log = payload.raw_log.strip()
+    if matches:
+        for m in matches:
+            resolved_severity = highest_severity(resolved_severity, m.severity)
+        sigma_tags = " ".join(f"[SIGMA:{m.rule_id} {m.mitre_technique}]" for m in matches)
+        raw_log = f"{raw_log} {sigma_tags}".strip()
+
     alert = SecurityAlert(
         source=payload.source.strip(),
         event_time=payload.event_time.strip(),
         title=payload.title.strip(),
-        severity=payload.severity,
+        severity=resolved_severity,
         host=payload.host.strip(),
         username=payload.username.strip(),
         src_ip=payload.src_ip.strip(),
-        raw_log=payload.raw_log.strip(),
+        raw_log=raw_log,
         status="new",
     )
     db.add(alert)
@@ -57,7 +75,12 @@ async def ingest_alert(
         entity_type="security_alert",
         entity_id=alert.id,
         summary=f"Ingested {alert.severity.upper()} {alert.source} alert: {alert.title}",
-        metadata={"host": alert.host, "user": alert.username, "src_ip": alert.src_ip},
+        metadata={
+            "host": alert.host,
+            "user": alert.username,
+            "src_ip": alert.src_ip,
+            "sigma_matches": [m.rule_id for m in matches],
+        },
     )
     await db.commit()
     await db.refresh(alert)

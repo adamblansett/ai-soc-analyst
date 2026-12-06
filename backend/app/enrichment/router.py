@@ -8,8 +8,10 @@ from app.enrichment.schemas import (
     ExtractIOCRequest,
     IncidentEnrichmentResult,
     IOCIndicatorOut,
+    StixSyncRequest,
+    StixSyncResponse,
 )
-from app.enrichment.service import enrich_incident, extract_and_store_iocs
+from app.enrichment.service import enrich_incident, extract_and_store_iocs, sync_stix_bundle
 
 router = APIRouter(prefix="/enrichment", tags=["enrichment"])
 
@@ -47,4 +49,23 @@ async def enrich_incident_endpoint(
         incident_id=incident_id,
         extracted_iocs=[IOCIndicatorOut.model_validate(i) for i in iocs],
         mitre_mappings=mitre,
+    )
+
+
+@router.post("/stix-sync", response_model=StixSyncResponse, status_code=status.HTTP_201_CREATED)
+async def sync_stix_feed(
+    payload: StixSyncRequest, db: AsyncSession = Depends(get_db)
+) -> StixSyncResponse:
+    """Ingest a STIX 2.1 bundle into the local IOC indicator store and TI cache."""
+    parsed_count, stored = await sync_stix_bundle(
+        db,
+        bundle=payload.bundle,
+        feed_name=payload.feed_name,
+        incident_id=payload.incident_id,
+    )
+    return StixSyncResponse(
+        feed_name=payload.feed_name,
+        parsed_count=parsed_count,
+        synced_count=len(stored),
+        indicators=[IOCIndicatorOut.model_validate(s) for s in stored],
     )

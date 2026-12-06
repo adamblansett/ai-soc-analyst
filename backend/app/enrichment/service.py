@@ -1,4 +1,5 @@
 import re
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -8,6 +9,7 @@ from app.core.audit import record_audit_event
 from app.correlation.models import Incident, SecurityAlert
 from app.enrichment.models import IOCIndicator
 from app.enrichment.schemas import MitreTechniqueOut
+from app.enrichment.stix_taxii import parse_stix_bundle
 
 _IPV4_RE = re.compile(
     r"\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b"
@@ -180,3 +182,76 @@ async def enrich_incident(
         f"{a.title} {a.src_ip} {a.host} {a.username} {a.raw_log}" for a in alerts
     )
     return await extract_and_store_iocs(db, text=corpus, incident_id=incident_id)
+
+
+async def sync_stix_bundle(
+    db: AsyncSession,
+    *,
+    bundle: dict[str, Any],
+    feed_name: str = "TAXII Threat Feed",
+    incident_id: str | None = None,
+    actor: str = "taxii-sync",
+) -> tuple[int, list[IOCIndicator]]:
+    """Parse STIX 2.1 indicators, warm threat-intel cache, and persist IOCIndicator rows."""
+    try:
+        items = parse_stix_bundle(bundle, default_feed_name=feed_name)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    stored: list[IOCIndicator] = []
+    for item in items:
+        val = str(item["value"])
+        _THREAT_INTEL_CACHE[val.lower()] = (
+            str(item["reputation"]),
+            float(item["confidence"]),
+            str(item["intel_source"]),
+        )
+        existing = (
+            await db.execute(
+                select(IOCIndicator).where(
+                    IOCIndicator.value == val,
+                    IOCIndicator.incident_id == incident_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            existing.reputation = str(item["reputation"])
+            existing.confidence = float(item["confidence"])
+            existing.intel_source = str(item["intel_source"])
+            existing.mitre_tactic = str(item["mitre_tactic"])
+            existing.mitre_technique = str(item["mitre_technique"])
+            stored.append(existing)
+            continue
+
+        ind = IOCIndicator(
+            incident_id=incident_id,
+            ioc_type=str(item["ioc_type"]),
+            value=val,
+            reputation=str(item["reputation"]),
+            confidence=float(item["confidence"]),
+            intel_source=str(item["intel_source"]),
+            mitre_tactic=str(item["mitre_tactic"]),
+            mitre_technique=str(item["mitre_technique"]),
+            notes=str(item["description"] or f"Synced via STIX feed '{feed_name}'."),
+        )
+        db.add(ind)
+        await db.flush()
+        stored.append(ind)
+
+    if stored:
+        await record_audit_event(
+            db,
+            actor=actor,
+            action="stix_feed_synced",
+            entity_type="ioc_batch",
+            entity_id=incident_id or stored[0].id,
+            summary=f"Synced {len(stored)} STIX 2.1 indicators from '{feed_name}'.",
+            metadata={"feed_name": feed_name, "count": len(stored)},
+        )
+    await db.commit()
+    for row in stored:
+        await db.refresh(row)
+    return len(items), stored

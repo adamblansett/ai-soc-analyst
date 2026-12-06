@@ -12,10 +12,13 @@ from app.correlation.schemas import (
     AlertOut,
     CorrelationRunResult,
     IncidentOut,
+    SigmaEvalRequest,
+    SigmaEvalResponse,
     SuppressionRuleCreate,
     SuppressionRuleOut,
 )
 from app.correlation.service import ingest_alert, run_correlation
+from app.correlation.sigma import BUILTIN_SIGMA_RULES, SigmaRuleSpec, evaluate_sigma_rules
 
 router = APIRouter(tags=["correlation"])
 
@@ -37,6 +40,28 @@ async def create_alert(payload: AlertCreate, db: AsyncSession = Depends(get_db))
     """Ingest and normalize a SIEM/EDR/cloud security alert."""
     alert = await ingest_alert(db, payload)
     return AlertOut.model_validate(alert)
+
+
+@router.get("/alerts/sigma-rules", response_model=list[SigmaRuleSpec])
+async def list_sigma_rules() -> list[SigmaRuleSpec]:
+    """List built-in deterministic Sigma detection rules."""
+    return list(BUILTIN_SIGMA_RULES)
+
+
+@router.post("/alerts/evaluate-sigma", response_model=SigmaEvalResponse)
+async def evaluate_sigma(payload: SigmaEvalRequest) -> SigmaEvalResponse:
+    """Evaluate raw telemetry text against built-in and custom Sigma rules."""
+    matches = evaluate_sigma_rules(
+        payload.event_text,
+        metadata={
+            "source": payload.source,
+            "host": payload.host,
+            "username": payload.username,
+            "src_ip": payload.src_ip,
+        },
+        custom_rules=payload.custom_rules,
+    )
+    return SigmaEvalResponse(matched_count=len(matches), matches=matches)
 
 
 @router.get("/correlation/suppression-rules", response_model=list[SuppressionRuleOut])
