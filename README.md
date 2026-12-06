@@ -2,14 +2,14 @@
 
 > Open-source, self-hosted AI security operations platform for alert and log correlation, false-positive filtering, threat and IOC enrichment, incident timeline reconstruction, and human-approved containment playbooks.
 
-**Roadmap Stage:** Phase 3 — Engineering, Security, Customer & Operational Specialists · **Status:** Initialized Starter Scaffold
+**Roadmap Stage:** Phase 3 — Engineering, Security, Customer & Operational Specialists · **Status:** MVP Implemented
 
-## Planned Core Capabilities
+## Implemented Core Capabilities
 
-- **Alert & Log Correlation:** Multi-source SIEM, EDR, and cloud log clustering to deduplicate noisy alerts into structured cases.
-- **False-Positive Filtering:** Deterministic suppression rules paired with local LLM triage rationale and confidence scoring.
-- **Threat & IOC Enrichment:** IP, domain, hash, and CVE reputation lookup with MITRE ATT&CK technique mapping.
-- **Timeline & Containment Playbooks:** Chronological attack reconstruction and dry-run containment actions gated behind SOC analyst approval.
+- **Alert & Log Correlation (`/api/v1/alerts/*` & `/api/v1/correlation/*`):** Multi-source SIEM, EDR, and cloud log entity-graph clustering into structured incidents.
+- **False-Positive Filtering (`/api/v1/correlation/suppression-rules`):** Deterministic suppression rules paired with local-first LLM triage rationale and confidence scoring.
+- **Threat & IOC Enrichment (`/api/v1/enrichment/*`):** IP, domain, hash, and CVE extraction and reputation lookup with MITRE ATT&CK technique mapping.
+- **Timeline & Containment Playbooks (`/api/v1/incidents/{id}/timeline`, `/api/v1/playbooks/*`, `/api/v1/audit/*`):** Chronological cited attack reconstruction and dry-run containment actions gated behind `409`-enforced SOC analyst approval and SHA-256 audit logs.
 
 ## Architecture & Engineering Standards
 
