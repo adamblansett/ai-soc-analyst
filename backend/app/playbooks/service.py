@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
+from app.core.telemetry import record_playbook_event
 from app.correlation.models import Incident
 from app.playbooks.models import ContainmentPlaybook
 from app.playbooks.schemas import PlaybookProposeRequest
@@ -85,6 +86,7 @@ async def propose_playbook(
     )
     await db.commit()
     await db.refresh(playbook)
+    record_playbook_event(playbook.action_type, "proposed")
     return playbook
 
 
@@ -99,6 +101,7 @@ async def approve_playbook(
             detail=f"Playbook '{playbook_id}' not found.",
         )
     if pb.status != "pending":
+        record_playbook_event(pb.action_type, "blocked_409")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Playbook cannot be approved from status '{pb.status}'.",
@@ -119,6 +122,7 @@ async def approve_playbook(
     )
     await db.commit()
     await db.refresh(pb)
+    record_playbook_event(pb.action_type, "approved")
     return pb
 
 
@@ -133,6 +137,7 @@ async def reject_playbook(
             detail=f"Playbook '{playbook_id}' not found.",
         )
     if pb.status != "pending":
+        record_playbook_event(pb.action_type, "blocked_409")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Playbook cannot be rejected from status '{pb.status}'.",
@@ -153,6 +158,7 @@ async def reject_playbook(
     )
     await db.commit()
     await db.refresh(pb)
+    record_playbook_event(pb.action_type, "rejected")
     return pb
 
 
@@ -167,6 +173,7 @@ async def execute_playbook(
             detail=f"Playbook '{playbook_id}' not found.",
         )
     if pb.status != "approved":
+        record_playbook_event(pb.action_type, "blocked_409")
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
@@ -187,4 +194,5 @@ async def execute_playbook(
     )
     await db.commit()
     await db.refresh(pb)
+    record_playbook_event(pb.action_type, "executed")
     return pb

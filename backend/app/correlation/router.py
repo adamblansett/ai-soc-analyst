@@ -6,6 +6,7 @@ from app.core.audit import record_audit_event
 from app.core.config import Settings
 from app.core.database import get_app_settings, get_db
 from app.core.llm import LLMRouter
+from app.core.telemetry import record_sigma_matches
 from app.correlation.models import Incident, SecurityAlert, SuppressionRule
 from app.correlation.schemas import (
     AlertCreate,
@@ -61,6 +62,8 @@ async def evaluate_sigma(payload: SigmaEvalRequest) -> SigmaEvalResponse:
         },
         custom_rules=payload.custom_rules,
     )
+    if matches:
+        record_sigma_matches(matches)
     return SigmaEvalResponse(matched_count=len(matches), matches=matches)
 
 

@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
 from app.core.llm import LLMRequest, LLMRouter
+from app.core.telemetry import record_sigma_matches
 from app.correlation.models import Incident, SecurityAlert, SuppressionRule
 from app.correlation.schemas import AlertCreate
 from app.correlation.sigma import evaluate_sigma_rules, highest_severity
@@ -50,6 +51,7 @@ async def ingest_alert(
     resolved_severity: str = payload.severity
     raw_log = payload.raw_log.strip()
     if matches:
+        record_sigma_matches(matches)
         for m in matches:
             resolved_severity = highest_severity(resolved_severity, m.severity)
         sigma_tags = " ".join(f"[SIGMA:{m.rule_id} {m.mitre_technique}]" for m in matches)

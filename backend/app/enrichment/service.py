@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record_audit_event
+from app.core.telemetry import record_ioc_enrichment
 from app.correlation.models import Incident, SecurityAlert
 from app.enrichment.models import IOCIndicator
 from app.enrichment.schemas import MitreTechniqueOut
@@ -144,6 +145,7 @@ async def extract_and_store_iocs(
         stored.append(ind)
 
     if stored:
+        record_ioc_enrichment(len(stored), source="extract")
         await record_audit_event(
             db,
             actor=actor,
@@ -242,6 +244,7 @@ async def sync_stix_bundle(
         stored.append(ind)
 
     if stored:
+        record_ioc_enrichment(len(stored), source="stix_taxii")
         await record_audit_event(
             db,
             actor=actor,
