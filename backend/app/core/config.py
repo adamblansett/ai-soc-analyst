@@ -19,12 +19,22 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_name: str = "AI Security Operations & SOC Analyst"
     app_slug: str = "ai-soc-analyst"
+    app_version: str = "1.2.0"
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
 
     database_url: str = "sqlite+aiosqlite:///./ai_soc_analyst.db"
     auto_seed_demo_data: bool = True
+
+    redis_url: str = "redis://localhost:6379/0"
+    celery_broker_url: str = ""
+    celery_result_backend: str = ""
+    celery_task_always_eager: bool = True
+
+    sla_p1_max_age_minutes: int = 15
+    sla_p2_max_age_minutes: int = 60
+    rate_limit_requests_per_minute: int = 120
 
     llm_default_provider: Literal["mock", "ollama", "gemini"] = "mock"
     llm_fallback_providers: str = "ollama,gemini,mock"
@@ -45,6 +55,14 @@ class Settings(BaseSettings):
     @property
     def fallback_provider_list(self) -> list[str]:
         return [p.strip().lower() for p in self.llm_fallback_providers.split(",") if p.strip()]
+
+    @property
+    def resolved_celery_broker_url(self) -> str:
+        return self.celery_broker_url.strip() or self.redis_url
+
+    @property
+    def resolved_celery_result_backend(self) -> str:
+        return self.celery_result_backend.strip() or self.redis_url
 
 
 @lru_cache(maxsize=1)

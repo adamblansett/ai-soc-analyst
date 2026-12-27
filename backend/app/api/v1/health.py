@@ -24,7 +24,7 @@ async def health_check(settings: Settings = Depends(get_settings)) -> HealthResp
         status="ok",
         service=settings.app_slug,
         app_name=settings.app_name,
-        version="0.1.0",
+        version=settings.app_version,
         environment=settings.app_env,
         llm_provider=settings.llm_default_provider,
     )

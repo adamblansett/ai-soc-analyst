@@ -306,14 +306,30 @@ export default function App() {
             <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <h3 className="text-sm font-semibold">Alerts ({alerts.length})</h3>
               <ul className="mt-2 space-y-2 text-xs">
-                {alerts.map((a) => (
-                  <li key={a.id} className="flex justify-between rounded border border-slate-100 p-2">
-                    <span>
-                      <strong>[{a.severity}]</strong> {a.title} ({a.source})
-                    </span>
-                    <span className="font-mono text-slate-500">{a.status}</span>
-                  </li>
-                ))}
+                {alerts.map((a) => {
+                  const sigmaTags = a.raw_log.match(/\[SIGMA:[^\]]+\]/g) ?? [];
+                  return (
+                    <li
+                      key={a.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-100 p-2"
+                    >
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span>
+                          <strong>[{a.severity}]</strong> {a.title} ({a.source})
+                        </span>
+                        {sigmaTags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </span>
+                      <span className="font-mono text-slate-500">{a.status}</span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </section>
@@ -403,6 +419,13 @@ export default function App() {
                           className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white"
                         >
                           Reject
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handlePlaybookAction(pb.id, 'execute')}
+                          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                        >
+                          Execute
                         </button>
                       </>
                     )}
